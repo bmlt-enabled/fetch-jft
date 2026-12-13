@@ -147,7 +147,8 @@ class Reading
         $data = wp_remote_retrieve_body($get);
         // if content is not image, get html entities
         if ($contentTypeHeader && !strpos($contentTypeHeader, 'image')) {
-            $data = mb_convert_encoding($data, 'HTML-ENTITIES', $charset);
+            // Same result as the 'HTML-ENTITIES' target, which is deprecated as of PHP 8.2.
+            $data = mb_encode_numericentity(mb_convert_encoding($data, 'UTF-8', $charset), [0x80, 0x10FFFF, 0, 0x1FFFFF], 'UTF-8');
         }
         return $data;
     }
