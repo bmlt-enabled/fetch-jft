@@ -5,6 +5,7 @@ namespace Jft;
 class Dashboard
 {
     const SETTING_GROUP = 'jft-plugin-settings-group';
+    const DONATE_URL = 'https://bmltproject.org/donate/';
 
     public function __construct()
     {
@@ -57,12 +58,21 @@ class Dashboard
             [$this, 'drawSettings']  // Callback function to display the page content
         );
         add_filter('plugin_action_links_' . $baseFile, [$this, 'settingsLink']);
+        add_filter('plugin_row_meta', function ($links, $file) use ($baseFile) {
+            return $file === $baseFile ? $this->donateLink($links) : $links;
+        }, 10, 2);
     }
 
     public function settingsLink($links)
     {
         $settings_url = admin_url('options-general.php?page=jft-plugin');
         $links[] = '<a href="' . esc_url($settings_url) . '">' . esc_html__('Settings', 'fetch-jft') . '</a>';
+        return $links;
+    }
+
+    public function donateLink(array $links): array
+    {
+        $links[] = '<a href="' . esc_url(self::DONATE_URL) . '" target="_blank" rel="noopener noreferrer">' . esc_html__('Donate', 'fetch-jft') . '</a>';
         return $links;
     }
 
@@ -84,6 +94,13 @@ class Dashboard
         ?>
         <div class="wrap">
             <h1><?php esc_html_e('Fetch JFT Plugin Settings', 'fetch-jft'); ?></h1>
+            <div class="card">
+                <h2><?php esc_html_e('Support the BMLT Project', 'fetch-jft'); ?></h2>
+                <p><?php esc_html_e('Fetch JFT is built and maintained by volunteers. Your donations help cover hosting, content delivery, and the other services that keep BMLT tools free for everyone who uses them.', 'fetch-jft'); ?></p>
+                <p>
+                    <a href="<?php echo esc_url(self::DONATE_URL); ?>" target="_blank" rel="noopener noreferrer" class="button button-primary"><?php esc_html_e('Donate', 'fetch-jft'); ?></a>
+                </p>
+            </div>
             <form action="options.php" method="post">
                 <?php
                 settings_fields(self::SETTING_GROUP);

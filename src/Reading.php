@@ -72,8 +72,8 @@ class Reading
                 'language' => 'portuguese'
             ],
             'german' => [
-                'url' => 'https://www.narcotics-anonymous.de/nfh/files/' . $this->getTimezoneDate('german') . '.gif',
-                'footer' => '<div align="right" id="jft-subscribe" class="jft-rendered-element"><a href="https://www.narcotics-anonymous.de/nur-fuer-heute-anmeldung.html" target="_blank">Anmeldung</a></div>',
+                'url' => 'https://narcotics-anonymous.de/artikel/nur-fuer-heute/',
+                'footer' => '<div align="right" id="jft-subscribe" class="jft-rendered-element"><a href="https://narcotics-anonymous.de/artikel/nur-fuer-heute/" target="_blank">narcotics-anonymous.de</a></div>',
                 'dom_element' => '',
                 'language' => 'german'
             ],
@@ -86,7 +86,7 @@ class Reading
             'russian' => [
                 'url' => 'https://na-russia.org/meditation-today',
                 'footer' => '',
-                'dom_element' => '*[@class=\'flex flex-col col-span-2\']',
+                'dom_element' => '',
                 'language' => 'russian'
             ],
             'japanese' => [
@@ -147,7 +147,8 @@ class Reading
         $data = wp_remote_retrieve_body($get);
         // if content is not image, get html entities
         if ($contentTypeHeader && !strpos($contentTypeHeader, 'image')) {
-            $data = mb_convert_encoding($data, 'HTML-ENTITIES', $charset);
+            // Same result as the 'HTML-ENTITIES' target, which is deprecated as of PHP 8.2.
+            $data = mb_encode_numericentity(mb_convert_encoding($data, 'UTF-8', $charset), [0x80, 0x10FFFF, 0, 0x1FFFFF], 'UTF-8');
         }
         return $data;
     }
@@ -205,7 +206,6 @@ class Reading
     protected function getTimezoneDate(string $language, $format = 'md'): string
     {
         $timezoneMap = [
-            'german' => 'Europe/Berlin',
             'swedish' => 'Europe/Stockholm',
             'danish' => 'Europe/Copenhagen',
             'italian' => 'Europe/Rome',
@@ -225,7 +225,10 @@ class Reading
 
         switch ($language) {
             case 'german':
-                $content .= $this->generateImageContent($languageConfig);
+                $content .= $this->generateGermanContent($data);
+                break;
+            case 'russian':
+                $content .= $this->generateRussianContent($data);
                 break;
             case 'danish':
                 $content .= $this->generateDanishContent($data);
@@ -246,9 +249,121 @@ class Reading
         return $content;
     }
 
-    protected function generateImageContent(array $languageConfig): string
+    /**
+     * Render one reading as the same set of jft-* elements for every language
+     * that is parsed field by field. Every value is plain text and is escaped here.
+     */
+    protected function renderEntry(array $entry): string
     {
-        return '<img src="' . $languageConfig['url'] . '" class="jft-image">';
+        $content = '';
+        foreach (['title' => 'jft-title', 'date' => 'jft-date', 'quote' => 'jft-quote', 'source' => 'jft-quote-source'] as $key => $id) {
+            $content .= '<div id="' . $id . '" class="' . self::CSS_CLASS . '">' . esc_html($entry[$key] ?? '') . '</div>';
+        }
+
+        $content .= '<div id="jft-content" class="' . self::CSS_CLASS . '">';
+        foreach ($entry['content'] ?? [] as $paragraph) {
+            $paragraph = trim($paragraph);
+            if ($paragraph !== '') {
+                $content .= '<p class="' . self::CSS_CLASS . '">' . esc_html($paragraph) . '</p>';
+            }
+        }
+        $content .= '</div>';
+
+        $content .= '<div id="jft-thought" class="' . self::CSS_CLASS . '">' . esc_html($entry['thought'] ?? '') . '</div>';
+
+        return $content;
+    }
+
+    /**
+     * Collapse runs of whitespace (including no-break spaces and the hard line
+     * breaks some sources wrap their text with) into single spaces.
+     */
+    protected function cleanText(string $text): string
+    {
+        return trim(preg_replace('/[\s\x{00A0}]+/u', ' ', $text));
+    }
+
+    /**
+     * XPath test for one class name in an element's class list, in any order.
+     */
+    protected static function hasClass(string $class): string
+    {
+        return 'contains(concat(" ", normalize-space(@class), " "), " ' . $class . ' ")';
+    }
+
+    protected function generateGermanContent(string $data): string
+    {
+        $xpath = new \DOMXPath($this->createDomDocument($data));
+        $container = $xpath->query('//div[@id="meditation-container"]')->item(0);
+        if (!$container) {
+            return '';
+        }
+
+        $field = function (string $id) use ($xpath, $container): string {
+            $node = $xpath->query('./*[@id="' . $id . '"]', $container)->item(0);
+            return $node ? $this->cleanText($node->textContent) : '';
+        };
+
+        $paragraphs = [];
+        foreach ($xpath->query('./*[@id="meditation-content"]/p', $container) as $p) {
+            $paragraphs[] = $this->cleanText($p->textContent);
+        }
+
+        return $this->renderEntry([
+            'title' => $field('meditation-title'),
+            'date' => $field('meditation-date'),
+            'quote' => $field('meditation-quote'),
+            'source' => $field('meditation-quote-source'),
+            'content' => $paragraphs,
+            'thought' => $field('meditation-thought'),
+        ]);
+    }
+
+    protected function generateRussianContent(string $data): string
+    {
+        $dom = $this->createDomDocument($data);
+        $xpath = new \DOMXPath($dom);
+        $dateNode = $xpath->query('//*[@data-qa="meditation-date"]')->item(0);
+        if (!$dateNode) {
+            return '';
+        }
+        // Everything for today's reading sits in the column that holds the date.
+        $container = $xpath->query('ancestor::div[' . self::hasClass('col-span-2') . '][1]', $dateNode)->item(0);
+        if (!$container) {
+            return '';
+        }
+
+        $first = function (string $query) use ($xpath, $container): string {
+            $node = $xpath->query($query, $container)->item(0);
+            return $node ? $this->cleanText($node->textContent) : '';
+        };
+
+        // The reading is one block: paragraphs split by <br>, ending with the "ТОЛЬКО СЕГОДНЯ:" thought.
+        $paragraphs = [];
+        $thought = '';
+        $body = $xpath->query('.//div[' . self::hasClass('mt-8') . ']', $container)->item(0);
+        if ($body) {
+            foreach (preg_split('/<br\s*\/?>/i', $dom->saveHTML($body)) as $part) {
+                $text = $this->cleanText(html_entity_decode(strip_tags($part), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                if ($text === '') {
+                    continue;
+                }
+                if (preg_match('/^ТОЛЬКО СЕГОДНЯ:/u', $text)) {
+                    $thought = $text;
+                } else {
+                    $paragraphs[] = $text;
+                }
+            }
+        }
+
+        return $this->renderEntry([
+            'title' => $first('.//div[' . self::hasClass('font-bold') . ']'),
+            'date' => $this->cleanText($dateNode->textContent),
+            'quote' => $first('.//div[' . self::hasClass('italic') . ']'),
+            'source' => $first('.//div[' . self::hasClass('text-secondary-blue') . ' and not(@data-qa)]'),
+            'content' => $paragraphs,
+            'thought' => $thought,
+        ]);
     }
 
     protected function generateDanishContent(string $data): string
@@ -281,24 +396,14 @@ class Reading
             return '';
         }
 
-        $content = '<div id="jft-title" class="' . self::CSS_CLASS . '">' . esc_html($today['title'] ?? '') . '</div>';
-        $content .= '<div id="jft-date" class="' . self::CSS_CLASS . '">' . esc_html(trim(($today['day'] ?? '') . '. ' . ($today['month'] ?? ''))) . '</div>';
-        $content .= '<div id="jft-quote" class="' . self::CSS_CLASS . '">' . esc_html($today['quote'] ?? '') . '</div>';
-        $content .= '<div id="jft-quote-source" class="' . self::CSS_CLASS . '">' . esc_html($today['source'] ?? '') . '</div>';
-
-        $content .= '<div id="jft-content" class="' . self::CSS_CLASS . '">';
-        $paragraphs = preg_split('/\n/', trim($today['text'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
-        foreach ($paragraphs as $paragraph) {
-            $paragraph = trim($paragraph);
-            if ($paragraph !== '') {
-                $content .= '<p class="' . self::CSS_CLASS . '">' . esc_html($paragraph) . '</p>';
-            }
-        }
-        $content .= '</div>';
-
-        $content .= '<div id="jft-thought" class="' . self::CSS_CLASS . '">' . esc_html($today['jft'] ?? '') . '</div>';
-
-        return $content;
+        return $this->renderEntry([
+            'title' => $today['title'] ?? '',
+            'date' => trim(($today['day'] ?? '') . '. ' . ($today['month'] ?? '')),
+            'quote' => $today['quote'] ?? '',
+            'source' => $today['source'] ?? '',
+            'content' => preg_split('/\n/', trim($today['text'] ?? ''), -1, PREG_SPLIT_NO_EMPTY),
+            'thought' => $today['jft'] ?? '',
+        ]);
     }
 
     protected function generateItalianContent(string $data): string
@@ -317,6 +422,10 @@ class Reading
     {
 
         $domDoc = $this->createDomDocument($data);
+        // Drop scripts the source page carries (e.g. a Cloudflare challenge snippet).
+        foreach (iterator_to_array($domDoc->getElementsByTagName('script')) as $script) {
+            $script->parentNode->removeChild($script);
+        }
         $body = $domDoc->saveHTML($domDoc->getElementsByTagName('body')->item(0));
         $body .= <<<CON
     <style>
