@@ -4,7 +4,7 @@ Contributors: pjaudiomv, klgrimley, bmltenabled
 Donate link: https://bmltproject.org/donate/
 Tags: jft, just for today, narcotics anonymous, na
 Tested up to: 7.1
-Stable tag: 1.9.4
+Stable tag: 1.9.5
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -18,6 +18,7 @@ SHORTCODE
 Basic: [jft]
 Languages: Danish, English, Farsi, French, German, Italian, Japanese, Portuguese, Russian, Spanish, Swedish [jft language=""]
 Layout: Table, Block [jft layout=""]
+Time Zone: [jft timezone=""] (e.g. [jft language="french" timezone="America/New_York"])
 -- Shortcode parameters can be combined and accept either uppercase or lowercase
 
 EXAMPLES
@@ -50,6 +51,10 @@ This section describes how to install the plugin and get it working.
 1. screenshot-1.png
 
 == Changelog ==
+
+= 1.9.5 =
+
+* Added Time Zone support for French. The French JFT day is now selected with the `date` parameter of jpa.narcotiquesanonymes.org in the requested timezone (shortcode `timezone` attribute, plugin setting, or `?jft_timezone=` URL parameter).
 
 = 1.9.4 =
 

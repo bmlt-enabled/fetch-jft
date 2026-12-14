@@ -20,6 +20,11 @@ class Reading
     public function renderReading($atts = []): string
     {
         $args = shortcode_atts(['layout' => '', 'language' => '', 'timezone' => ''], $atts);
+        // Allow a timezone override via URL query parameter (e.g. ?jft_timezone=Europe/Paris)
+        // so a timezone switching button can link to the JFT for another timezone.
+        if (!empty($_GET['jft_timezone']) && is_string($_GET['jft_timezone']) && preg_match('/^[A-Za-z_]+\/[A-Za-z_]+(\/[A-Za-z_]+)?$|^UTC$/', $_GET['jft_timezone'])) {
+            $args['timezone'] = sanitize_text_field($_GET['jft_timezone']);
+        }
         $layout = $this->sanitizeLayout($args);
         $language = $this->sanitizeLanguage($args);
         $timezone = $this->sanitizeTimezone($args);
@@ -59,7 +64,7 @@ class Reading
                 'language' => 'spanish'
             ],
             'french' => [
-                'url' => 'https://jpa.narcotiquesanonymes.org/',
+                'url' => $this->getFrenchJftUrl($timezone),
                 'footer' => '<br><p id="jft_copyright" class="jft-rendered-element"><a href="https://www.na.org/" target="_blank">Copyright (c) 2007-' . gmdate("Y") . ', NA World Services, Inc. All Rights Reserved</a></p>',
                 'dom_element' => '*[@class=\'contenu-principal\']',
                 'language' => 'french'
@@ -215,6 +220,29 @@ class Reading
         $timezone = array_key_exists($language, $timezoneMap) ? new \DateTimeZone($timezoneMap[$language]) : new \DateTimeZone('America/New_York');
         $date = new \DateTime('now', $timezone);
         return $date->format($format);
+    }
+
+    protected function getFrenchJftUrl(string $timezone = ''): string
+    {
+        // The French JFT source (jpa.narcotiquesanonymes.org) serves the Just For
+        // Today entry for a given day through the `date` query parameter, so we can
+        // request the entry matching the requested timezone instead of defaulting to
+        // France time.
+        return 'https://jpa.narcotiquesanonymes.org/?date=' . $this->getJftDate($timezone);
+    }
+
+    protected function getJftDate(string $timezone = ''): string
+    {
+        // Resolve the timezone to use for the JFT day: shortcode/URL parameter first,
+        // then the plugin timezone setting, then Europe/Paris (source default).
+        $timezone = !empty($timezone) ? sanitize_text_field($timezone) : get_option('jft_timezone');
+        $timezone = !empty($timezone) ? $timezone : 'Europe/Paris';
+        try {
+            $date = new \DateTime('now', new \DateTimeZone($timezone));
+            return $date->format('Y-m-d');
+        } catch (\Exception $e) {
+            return (new \DateTime('now', new \DateTimeZone('Europe/Paris')))->format('Y-m-d');
+        }
     }
 
     protected function generateContent(string $data, array $languageConfig): string
