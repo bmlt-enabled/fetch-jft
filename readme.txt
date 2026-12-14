@@ -54,7 +54,7 @@ This section describes how to install the plugin and get it working.
 
 = 1.9.5 =
 
-* Added Time Zone support for French. The French JFT day is now selected with the `date` parameter of jpa.narcotiquesanonymes.org in the requested timezone (shortcode `timezone` attribute, plugin setting, or `?jft_timezone=` URL parameter).
+* Added Time Zone support for French.
 
 = 1.9.4 =
 
