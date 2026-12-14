@@ -166,7 +166,7 @@ class Dashboard
                         </td>
                     </tr>
                     <tr valign="top" id="timezone-container">
-                        <th scope="row"><?php esc_html_e('Timezone (English Only)', 'fetch-jft'); ?></th>
+                        <th scope="row"><?php esc_html_e('Timezone', 'fetch-jft'); ?></th>
                         <td>
                             <?php
                             $timezone_options = [
@@ -220,7 +220,7 @@ class Dashboard
                                 $allowed_html
                             );
                             ?>
-                            <p class="description"><?php esc_html_e('Only applies when English language is selected. Leave blank to use server default.', 'fetch-jft'); ?></p>
+                            <p class="description"><?php esc_html_e('Applies to English and French. Leave blank to use server default.', 'fetch-jft'); ?></p>
                         </td>
                     </tr>
                 </table>
