@@ -20,11 +20,6 @@ class Reading
     public function renderReading($atts = []): string
     {
         $args = shortcode_atts(['layout' => '', 'language' => '', 'timezone' => ''], $atts);
-        // Allow a timezone override via URL query parameter (e.g. ?jft_timezone=Europe/Paris)
-        // so a timezone switching button can link to the JFT for another timezone.
-        if (!empty($_GET['jft_timezone']) && is_string($_GET['jft_timezone']) && preg_match('/^[A-Za-z_]+\/[A-Za-z_]+(\/[A-Za-z_]+)?$|^UTC$/', $_GET['jft_timezone'])) {
-            $args['timezone'] = sanitize_text_field($_GET['jft_timezone']);
-        }
         $layout = $this->sanitizeLayout($args);
         $language = $this->sanitizeLanguage($args);
         $timezone = $this->sanitizeTimezone($args);
@@ -228,21 +223,33 @@ class Reading
         // Today entry for a given day through the `date` query parameter, so we can
         // request the entry matching the requested timezone instead of defaulting to
         // France time.
-        return 'https://jpa.narcotiquesanonymes.org/?date=' . $this->getJftDate($timezone);
+        return 'https://jpa.narcotiquesanonymes.org/?date=' . $this->getFrenchJftDate($timezone);
     }
 
-    protected function getJftDate(string $timezone = ''): string
+    protected function getFrenchJftDate(string $timezone = ''): string
     {
-        // Resolve the timezone to use for the JFT day: shortcode/URL parameter first,
-        // then the plugin timezone setting, then Europe/Paris (source default).
-        $timezone = !empty($timezone) ? sanitize_text_field($timezone) : get_option('jft_timezone');
-        $timezone = !empty($timezone) ? $timezone : 'Europe/Paris';
-        try {
-            $date = new \DateTime('now', new \DateTimeZone($timezone));
-            return $date->format('Y-m-d');
-        } catch (\Exception $e) {
-            return (new \DateTime('now', new \DateTimeZone('Europe/Paris')))->format('Y-m-d');
+        // Resolve the timezone for the French JFT day, first valid one wins:
+        // ?jft_timezone= URL parameter (lets a page offer timezone switcher links),
+        // then the shortcode timezone, then the plugin setting, then Europe/Paris.
+        $override = isset($_GET['jft_timezone']) && is_string($_GET['jft_timezone'])
+            ? sanitize_text_field(wp_unslash($_GET['jft_timezone']))
+            : '';
+        $candidates = [$override, $timezone, (string) get_option('jft_timezone')];
+
+        $resolved = 'Europe/Paris';
+        foreach ($candidates as $candidate) {
+            if ($this->isValidTimezone($candidate)) {
+                $resolved = $candidate;
+                break;
+            }
         }
+
+        return (new \DateTime('now', new \DateTimeZone($resolved)))->format('Y-m-d');
+    }
+
+    protected function isValidTimezone(string $timezone): bool
+    {
+        return $timezone !== '' && in_array($timezone, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true);
     }
 
     protected function generateContent(string $data, array $languageConfig): string

@@ -220,7 +220,7 @@ class Dashboard
                                 $allowed_html
                             );
                             ?>
-                            <p class="description"><?php esc_html_e('Applies to English and French. Leave blank to use server default.', 'fetch-jft'); ?></p>
+                            <p class="description"><?php esc_html_e('Applies to English and French. Leave blank to use each source\'s default (English: server default, French: Europe/Paris).', 'fetch-jft'); ?></p>
                         </td>
                     </tr>
                 </table>
